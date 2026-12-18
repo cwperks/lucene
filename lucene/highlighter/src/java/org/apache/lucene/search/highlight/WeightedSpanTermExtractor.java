@@ -49,6 +49,7 @@ import org.apache.lucene.queries.spans.SpanQuery;
 import org.apache.lucene.queries.spans.SpanTermQuery;
 import org.apache.lucene.queries.spans.SpanWeight;
 import org.apache.lucene.queries.spans.Spans;
+import org.apache.lucene.search.BlendedTermQuery;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BoostQuery;
@@ -167,6 +168,8 @@ public class WeightedSpanTermExtractor {
       if (indexQuery != null) {
         extract(indexQuery, boost, terms);
       }
+    } else if (query instanceof BlendedTermQuery blended) {
+      extract(blended.getUnblendedQuery(), boost, terms);
     } else if (query instanceof TermQuery || query instanceof SynonymQuery) {
       extractWeightedTerms(terms, query, boost);
     } else if (query instanceof SpanQuery spanQuery) {

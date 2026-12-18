@@ -66,6 +66,22 @@ public class TestMaxClauseLimit extends LuceneTestCase {
         not(instanceOf(IndexSearcher.TooManyNestedClauses.class)));
   }
 
+  public void testNestedBlendedTerms() throws IOException {
+    try (MultiReader reader = new MultiReader()) {
+      IndexSearcher searcher = new IndexSearcher(reader);
+      BooleanQuery.Builder outer = new BooleanQuery.Builder();
+      for (String field : new String[] {"a", "b"}) {
+        BlendedTermQuery.Builder blend = new BlendedTermQuery.Builder();
+        for (int i = 0; i < 600; i++) {
+          blend.add(new Term(field, "term-" + i));
+        }
+        outer.add(blend.build(), BooleanClause.Occur.SHOULD);
+      }
+      Query query = outer.build();
+      expectThrows(IndexSearcher.TooManyNestedClauses.class, () -> searcher.rewrite(query));
+    }
+  }
+
   public void testLargeTermsNestedFirst() throws IOException {
     IndexSearcher searcher = newSearcher(new MultiReader());
     BooleanQuery.Builder nestedBuilder = new BooleanQuery.Builder();

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.lucene.index.Term;
+import org.apache.lucene.search.BlendedTermQuery;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BoostQuery;
@@ -45,6 +46,16 @@ public class TestFieldQuery extends AbstractTestCase {
   /** Set boost to a random value each time it is called. */
   private void initBoost() {
     boost = usually() ? 1F : random().nextFloat() * 10000;
+  }
+
+  public void testFlattenBlendedTerms() throws Exception {
+    make1d1fIndex("aa ab");
+    Query query =
+        new BlendedTermQuery.Builder().add(new Term(F, "aa"), 2f).add(new Term(F, "ab")).build();
+    FieldQuery fq = new FieldQuery(query, reader, true, true);
+    assertEquals(Set.of("aa", "ab"), fq.getTermSet(F));
+    assertEquals(2f, fq.getFieldTermMap(F, "aa").getBoost(), 0f);
+    assertEquals(1f, fq.getFieldTermMap(F, "ab").getBoost(), 0f);
   }
 
   public void testFlattenBoolean() throws Exception {
