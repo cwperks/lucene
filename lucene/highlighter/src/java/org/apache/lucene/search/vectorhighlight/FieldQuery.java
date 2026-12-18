@@ -28,6 +28,7 @@ import java.util.Set;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.queries.function.FunctionScoreQuery;
+import org.apache.lucene.search.BlendedTermQuery;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BoostQuery;
@@ -117,6 +118,8 @@ public class FieldQuery {
       for (Query query : dmq) {
         flatten(query, searcher, flatQueries, boost);
       }
+    } else if (sourceQuery instanceof BlendedTermQuery blended) {
+      flatten(blended.getUnblendedQuery(), searcher, flatQueries, boost);
     } else if (sourceQuery instanceof TermQuery) {
       if (boost != 1f) {
         sourceQuery = new BoostQuery(sourceQuery, boost);

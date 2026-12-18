@@ -78,6 +78,9 @@ public class TestComplexPhraseQuery extends LuceneTestCaseJupiter {
     checkMatches("\"(jo* -john) smyth~\"", "2"); // boolean logic with
     // brackets works.
 
+    checkMatches("\"j* (smyth~^2 OR nosuchword)\"", "1,2");
+    checkMatches("\"j* nosuchword~\"", "");
+
     // checkMatches("\"john -percival\"", "1"); // not logic doesn't work
     // currently :(.
 

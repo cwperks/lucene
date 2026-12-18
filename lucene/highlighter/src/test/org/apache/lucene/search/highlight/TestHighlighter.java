@@ -60,6 +60,7 @@ import org.apache.lucene.queries.spans.SpanNotQuery;
 import org.apache.lucene.queries.spans.SpanOrQuery;
 import org.apache.lucene.queries.spans.SpanQuery;
 import org.apache.lucene.queries.spans.SpanTermQuery;
+import org.apache.lucene.search.BlendedTermQuery;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
@@ -1440,6 +1441,21 @@ public class TestHighlighter extends BaseTokenStreamTestCase implements Formatte
         3,
         new CannedTokenStream(new Token("aa", 0, 2), new Token("bb", 2, 4)),
         "foo"); // field "foo"
+  }
+
+  public void testBlendedTermBoosts() throws IOException {
+    Query q =
+        new BlendedTermQuery.Builder()
+            .add(new Term("field", "aa"), 2f)
+            .add(new Term("field", "ab"))
+            .build();
+    WeightedSpanTermExtractor extractor = new WeightedSpanTermExtractor();
+    var terms =
+        extractor.getWeightedSpanTerms(
+            q, 3f, new CannedTokenStream(new Token("aa", 0, 2), new Token("ab", 3, 5)), "field");
+    assertEquals(2, terms.size());
+    assertEquals(6f, terms.get("aa").getWeight(), 0f);
+    assertEquals(3f, terms.get("ab").getWeight(), 0f);
   }
 
   public void testFieldExistsQuery() throws IOException {

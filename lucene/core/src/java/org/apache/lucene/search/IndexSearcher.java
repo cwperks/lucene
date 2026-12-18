@@ -37,6 +37,7 @@ import org.apache.lucene.index.QueryTimeout;
 import org.apache.lucene.index.ReaderUtil;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.index.Term;
+import org.apache.lucene.index.TermStates;
 import org.apache.lucene.index.Terms;
 import org.apache.lucene.search.similarities.BM25Similarity;
 import org.apache.lucene.search.similarities.Similarity;
@@ -1109,6 +1110,20 @@ public class IndexSearcher {
   public TermStats termStats(Term term, int docFreq, long totalTermFreq) throws IOException {
     // This constructor will throw an exception if docFreq <= 0.
     return new TermStats(term.bytes(), docFreq, totalTermFreq);
+  }
+
+  /**
+   * Returns statistics for a term that may be absent from the local reader, or {@code null} if
+   * unavailable. The supplied states include local statistics.
+   *
+   * <p>By default, delegates to {@link #termStats(Term, int, long)} for locally present terms.
+   * Distributed searchers can override this method to include remote terms that affect the scoring
+   * of other terms in a {@link BlendedTermQuery}.
+   *
+   * @lucene.experimental
+   */
+  protected TermStats termStats(Term term, TermStates states) throws IOException {
+    return states.docFreq() == 0 ? null : termStats(term, states.docFreq(), states.totalTermFreq());
   }
 
   /**

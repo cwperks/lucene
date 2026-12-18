@@ -18,15 +18,10 @@ package org.apache.lucene.search;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.List;
-import org.apache.lucene.index.IndexReaderContext;
-import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.Term;
-import org.apache.lucene.index.TermState;
 import org.apache.lucene.index.TermStates;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.util.ArrayUtil;
-import org.apache.lucene.util.IOSupplier;
 import org.apache.lucene.util.InPlaceMergeSorter;
 
 /**
@@ -268,32 +263,54 @@ public final class BlendedTermQuery extends Query {
   }
 
   @Override
-  public Query rewrite(IndexSearcher indexSearcher) throws IOException {
+  public Weight createWeight(IndexSearcher indexSearcher, ScoreMode scoreMode, float boost)
+      throws IOException {
     final TermStates[] contexts = ArrayUtil.copyArray(this.contexts);
     for (int i = 0; i < contexts.length; ++i) {
       if (contexts[i] == null
           || contexts[i].wasBuiltFor(indexSearcher.getTopReaderContext()) == false) {
-        contexts[i] = TermStates.build(indexSearcher, terms[i], true);
+        contexts[i] = TermStates.build(indexSearcher, terms[i], scoreMode.needsScores());
       }
     }
 
-    // Compute aggregated doc freq and total term freq
-    // df will be the max of all doc freqs
-    // ttf will be the sum of all total term freqs
-    int df = 0;
+    // Blend the statistics supplied by the scoring searcher, which can differ from the
+    // local reader statistics (for example, when scoring across shards).
+    long df = 0;
     long ttf = 0;
-    for (TermStates ctx : contexts) {
-      df = Math.max(df, ctx.docFreq());
-      ttf += ctx.totalTermFreq();
-    }
-
-    for (int i = 0; i < contexts.length; ++i) {
-      contexts[i] = adjustFrequencies(indexSearcher.getTopReaderContext(), contexts[i], df, ttf);
+    if (scoreMode.needsScores()) {
+      for (int i = 0; i < contexts.length; ++i) {
+        TermStats stats = indexSearcher.termStats(terms[i], contexts[i]);
+        if (stats != null) {
+          df = Math.max(df, stats.docFreq());
+          ttf += stats.totalTermFreq();
+        }
+      }
     }
 
     Query[] termQueries = new Query[terms.length];
     for (int i = 0; i < terms.length; ++i) {
-      termQueries[i] = new TermQuery(terms[i], contexts[i]);
+      termQueries[i] = new BlendedTerm(terms[i], contexts[i], df, ttf);
+    }
+    Query query = indexSearcher.rewrite(combine(termQueries));
+    return indexSearcher.createWeight(query, scoreMode, boost);
+  }
+
+  /**
+   * Returns the matching query with the original boosts, without blending its statistics. For
+   * highlighters that need to examine the clauses without creating a weight.
+   *
+   * @lucene.internal
+   */
+  public Query getUnblendedQuery() {
+    Query[] termQueries = new Query[terms.length];
+    for (int i = 0; i < terms.length; ++i) {
+      termQueries[i] = new TermQuery(terms[i]);
+    }
+    return combine(termQueries);
+  }
+
+  private Query combine(Query[] termQueries) {
+    for (int i = 0; i < terms.length; ++i) {
       if (boosts[i] != 1f) {
         termQueries[i] = new BoostQuery(termQueries[i], boosts[i]);
       }
@@ -303,31 +320,30 @@ public final class BlendedTermQuery extends Query {
 
   @Override
   public void visit(QueryVisitor visitor) {
-    Term[] termsToVisit =
-        Arrays.stream(terms).filter(t -> visitor.acceptField(t.field())).toArray(Term[]::new);
-    if (termsToVisit.length > 0) {
-      QueryVisitor v = visitor.getSubVisitor(Occur.SHOULD, this);
-      v.consumeTerms(this, termsToVisit);
+    // Each term is a separate clause even though expansion is deferred to createWeight.
+    QueryVisitor sub = visitor.getSubVisitor(Occur.SHOULD, this);
+    for (Term term : terms) {
+      if (sub.acceptField(term.field())) {
+        sub.consumeTerms(this, term);
+      }
     }
   }
 
-  private static TermStates adjustFrequencies(
-      IndexReaderContext readerContext, TermStates ctx, int artificialDf, long artificialTtf)
-      throws IOException {
-    List<LeafReaderContext> leaves = readerContext.leaves();
-    TermStates newCtx = new TermStates(readerContext);
-    for (int i = 0; i < leaves.size(); ++i) {
-      IOSupplier<TermState> supplier = ctx.get(leaves.get(i));
-      if (supplier == null) {
-        continue;
-      }
-      TermState termState = supplier.get();
-      if (termState == null) {
-        continue;
-      }
-      newCtx.register(termState, i);
+  // The searcher already supplied the individual statistics. Calling termStats again with
+  // blended frequencies would, for example, count remote shard statistics twice.
+  private static final class BlendedTerm extends TermQuery {
+    private final long df;
+    private final long ttf;
+
+    BlendedTerm(Term term, TermStates states, long df, long ttf) {
+      super(term, states);
+      this.df = df;
+      this.ttf = ttf;
     }
-    newCtx.accumulateStatistics(artificialDf, artificialTtf);
-    return newCtx;
+
+    @Override
+    TermStats scoringStats(IndexSearcher searcher, TermStates states) {
+      return new TermStats(getTerm().bytes(), df, ttf);
+    }
   }
 }

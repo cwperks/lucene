@@ -61,10 +61,7 @@ public class TermQuery extends Query {
       final TermStats termStats;
       if (scoreMode.needsScores()) {
         fieldStats = searcher.fieldStats(term.field());
-        termStats =
-            termStates.docFreq() > 0
-                ? searcher.termStats(term, termStates.docFreq(), termStates.totalTermFreq())
-                : null;
+        termStats = termStates.docFreq() > 0 ? scoringStats(searcher, termStates) : null;
       } else {
         // we do not need the actual stats, use fake stats with docFreq=maxDoc=ttf=1
         fieldStats = new FieldStats(term.field(), 1, 1, 1, 1);
@@ -282,6 +279,10 @@ public class TermQuery extends Query {
     assert states != null;
     term = Objects.requireNonNull(t);
     perReaderTermState = Objects.requireNonNull(states);
+  }
+
+  TermStats scoringStats(IndexSearcher searcher, TermStates states) throws IOException {
+    return searcher.termStats(term, states.docFreq(), states.totalTermFreq());
   }
 
   /** Returns the term of this query. */

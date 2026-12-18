@@ -30,6 +30,7 @@ import org.apache.lucene.queries.spans.SpanQuery;
 import org.apache.lucene.queries.spans.SpanTermQuery;
 import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParser;
+import org.apache.lucene.search.BlendedTermQuery;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
@@ -287,9 +288,7 @@ public class ComplexPhraseQueryParser extends QueryParser {
           numNegatives++;
         }
 
-        while (qc instanceof BoostQuery boostQuery) {
-          qc = boostQuery.getQuery();
-        }
+        qc = unwrapForSpan(qc);
 
         if (qc instanceof BooleanQuery || qc instanceof SynonymQuery) {
           ArrayList<SpanQuery> sc = new ArrayList<>();
@@ -368,18 +367,21 @@ public class ComplexPhraseQueryParser extends QueryParser {
       return bqb.build();
     }
 
+    private static Query unwrapForSpan(Query query) {
+      while (query instanceof BoostQuery boost) {
+        query = boost.getQuery();
+      }
+      // A fuzzy clause keeps its blend until scoring. Spans need only the matching alternatives.
+      return query instanceof BlendedTermQuery blend ? blend.getUnblendedQuery() : query;
+    }
+
     private void addComplexPhraseClause(List<SpanQuery> spanClauses, BooleanQuery qc) {
       ArrayList<SpanQuery> ors = new ArrayList<>();
       ArrayList<SpanQuery> nots = new ArrayList<>();
 
       // For all clauses e.g. one* two~
       for (BooleanClause clause : qc) {
-        Query childQuery = clause.query();
-
-        while (childQuery instanceof BoostQuery) {
-          BoostQuery bq = (BoostQuery) childQuery;
-          childQuery = bq.getQuery();
-        }
+        Query childQuery = unwrapForSpan(clause.query());
 
         // select the list to which we will add these options
         ArrayList<SpanQuery> chosenList = ors;
