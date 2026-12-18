@@ -1112,6 +1112,17 @@ public class IndexSearcher {
   }
 
   /**
+   * Returns statistics for a term absent from the local reader, or {@code null} if unavailable.
+   * Distributed searchers can supply remote statistics when a missing term affects the score of
+   * another term in a {@link BlendedTermQuery}.
+   *
+   * @lucene.experimental
+   */
+  protected TermStats missingTermStats(Term term) throws IOException {
+    return null;
+  }
+
+  /**
    * Returns {@link FieldStats} for a field, or {@code null} if the field does not exist (has no
    * indexed terms)
    *

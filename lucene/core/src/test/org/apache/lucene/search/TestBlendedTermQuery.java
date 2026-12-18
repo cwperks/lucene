@@ -21,6 +21,7 @@ import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field.Store;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.MultiReader;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.similarities.Similarity;
 import org.apache.lucene.store.Directory;
@@ -138,6 +139,58 @@ public class TestBlendedTermQuery extends LuceneTestCase {
         TopDocs fuzzy = searcher.search(new FuzzyQuery(new Term("f", "ac"), 1), 2);
         assertEquals(2, fuzzy.totalHits.value());
         assertEquals(fuzzy.scoreDocs[0].score, fuzzy.scoreDocs[1].score, 0f);
+      }
+    }
+  }
+
+  public void testBlendAcrossDisjointShards() throws IOException {
+    Term rare = new Term("f", "aa");
+    Term common = new Term("f", "ab");
+    try (Directory left = newDirectory();
+        Directory right = newDirectory();
+        RandomIndexWriter first = new RandomIndexWriter(random(), left);
+        RandomIndexWriter second = new RandomIndexWriter(random(), right)) {
+      for (int i = 0; i < 10; i++) {
+        Document doc = new Document();
+        doc.add(new StringField("f", i == 0 ? rare.text() : common.text(), Store.NO));
+        (i == 0 ? first : second).addDocument(doc);
+      }
+      try (IndexReader a = first.getReader();
+          IndexReader b = second.getReader();
+          MultiReader both = new MultiReader(new IndexReader[] {a, b}, false)) {
+        IndexSearcher reference = new IndexSearcher(both);
+        Query query = new BlendedTermQuery.Builder().add(rare).add(common).build();
+        float expected = reference.search(query, 10).scoreDocs[0].score;
+        for (IndexReader shard : new IndexReader[] {a, b}) {
+          IndexSearcher searcher =
+              new IndexSearcher(shard) {
+                @Override
+                public FieldStats fieldStats(String field) throws IOException {
+                  return reference.fieldStats(field);
+                }
+
+                @Override
+                public TermStats termStats(Term term, int docFreq, long totalTermFreq)
+                    throws IOException {
+                  return globalStats(term);
+                }
+
+                @Override
+                protected TermStats missingTermStats(Term term) throws IOException {
+                  return globalStats(term);
+                }
+
+                private TermStats globalStats(Term term) throws IOException {
+                  int df = both.docFreq(term);
+                  return df == 0 ? null : reference.termStats(term, df, both.totalTermFreq(term));
+                }
+              };
+          TopDocs hits = searcher.search(query, 10);
+          assertEquals(shard.numDocs(), hits.scoreDocs.length);
+          for (ScoreDoc hit : hits.scoreDocs) {
+            assertEquals(expected, hit.score, 0f);
+          }
+        }
       }
     }
   }
