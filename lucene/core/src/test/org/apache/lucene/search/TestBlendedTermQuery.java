@@ -23,6 +23,7 @@ import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.MultiReader;
 import org.apache.lucene.index.Term;
+import org.apache.lucene.index.TermStates;
 import org.apache.lucene.search.similarities.Similarity;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.tests.index.RandomIndexWriter;
@@ -79,8 +80,8 @@ public class TestBlendedTermQuery extends LuceneTestCase {
   public void testSearcherStatisticsAreBlended() throws IOException {
     try (Directory dir = newDirectory();
         RandomIndexWriter writer = new RandomIndexWriter(random(), dir)) {
-      Term a = new Term("f", "aa");
-      Term b = new Term("f", "ab");
+      Term a = new Term("f", "colour");
+      Term b = new Term("f", "color");
       for (Term term : new Term[] {a, b}) {
         Document doc = new Document();
         doc.add(new StringField("f", term.text(), Store.NO));
@@ -135,17 +136,19 @@ public class TestBlendedTermQuery extends LuceneTestCase {
               local.search(rewritten, 2).scoreDocs[0].score,
               0f);
         }
-        // Both completions have the same edit distance and boost.
-        TopDocs fuzzy = searcher.search(new FuzzyQuery(new Term("f", "ac"), 1), 2);
+        // Both spellings are one edit away from "colur" and have the same boost.
+        TopDocs fuzzy = searcher.search(new FuzzyQuery(new Term("f", "colur"), 1), 2);
         assertEquals(2, fuzzy.totalHits.value());
         assertEquals(fuzzy.scoreDocs[0].score, fuzzy.scoreDocs[1].score, 0f);
+        // One edit over five characters gives both terms a boost of 0.8.
+        assertEquals(common * 0.8f, fuzzy.scoreDocs[0].score, 0.000001f);
       }
     }
   }
 
   public void testBlendAcrossDisjointShards() throws IOException {
-    Term rare = new Term("f", "aa");
-    Term common = new Term("f", "ab");
+    Term rare = new Term("f", "colour");
+    Term common = new Term("f", "color");
     try (Directory left = newDirectory();
         Directory right = newDirectory();
         RandomIndexWriter first = new RandomIndexWriter(random(), left);
@@ -170,17 +173,7 @@ public class TestBlendedTermQuery extends LuceneTestCase {
                 }
 
                 @Override
-                public TermStats termStats(Term term, int docFreq, long totalTermFreq)
-                    throws IOException {
-                  return globalStats(term);
-                }
-
-                @Override
-                protected TermStats missingTermStats(Term term) throws IOException {
-                  return globalStats(term);
-                }
-
-                private TermStats globalStats(Term term) throws IOException {
+                protected TermStats termStats(Term term, TermStates states) throws IOException {
                   int df = both.docFreq(term);
                   return df == 0 ? null : reference.termStats(term, df, both.totalTermFreq(term));
                 }

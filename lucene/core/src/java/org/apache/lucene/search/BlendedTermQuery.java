@@ -279,11 +279,7 @@ public final class BlendedTermQuery extends Query {
     long ttf = 0;
     if (scoreMode.needsScores()) {
       for (int i = 0; i < contexts.length; ++i) {
-        TermStates states = contexts[i];
-        TermStats stats =
-            states.docFreq() == 0
-                ? indexSearcher.missingTermStats(terms[i])
-                : indexSearcher.termStats(terms[i], states.docFreq(), states.totalTermFreq());
+        TermStats stats = indexSearcher.termStats(terms[i], contexts[i]);
         if (stats != null) {
           df = Math.max(df, stats.docFreq());
           ttf += stats.totalTermFreq();
