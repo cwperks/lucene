@@ -22,12 +22,17 @@ import java.util.Iterator;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.lucene.index.BinaryDocValues;
+import org.apache.lucene.index.ByteVectorValues;
+import org.apache.lucene.index.DocValuesSkipper;
 import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.index.FieldInfos;
 import org.apache.lucene.index.Fields;
 import org.apache.lucene.index.FilterLeafReader;
+import org.apache.lucene.index.Float16VectorValues;
+import org.apache.lucene.index.FloatVectorValues;
 import org.apache.lucene.index.LeafReader;
 import org.apache.lucene.index.NumericDocValues;
+import org.apache.lucene.index.PointValues;
 import org.apache.lucene.index.SortedDocValues;
 import org.apache.lucene.index.SortedNumericDocValues;
 import org.apache.lucene.index.SortedSetDocValues;
@@ -35,6 +40,8 @@ import org.apache.lucene.index.StoredFieldVisitor;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.index.TermVectors;
 import org.apache.lucene.index.Terms;
+import org.apache.lucene.search.AcceptDocs;
+import org.apache.lucene.search.KnnCollector;
 import org.apache.lucene.util.FilterIterator;
 
 /**
@@ -142,6 +149,11 @@ public final class FieldFilterLeafReader extends FilterLeafReader {
   }
 
   @Override
+  public NumericDocValues getNumericDocValues(String field) throws IOException {
+    return hasField(field) ? super.getNumericDocValues(field) : null;
+  }
+
+  @Override
   public BinaryDocValues getBinaryDocValues(String field) throws IOException {
     return hasField(field) ? super.getBinaryDocValues(field) : null;
   }
@@ -164,6 +176,58 @@ public final class FieldFilterLeafReader extends FilterLeafReader {
   @Override
   public NumericDocValues getNormValues(String field) throws IOException {
     return hasField(field) ? super.getNormValues(field) : null;
+  }
+
+  @Override
+  public DocValuesSkipper getDocValuesSkipper(String field) {
+    return hasField(field) ? super.getDocValuesSkipper(field) : null;
+  }
+
+  @Override
+  public PointValues getPointValues(String field) {
+    return hasField(field) ? super.getPointValues(field) : null;
+  }
+
+  @Override
+  public FloatVectorValues getFloatVectorValues(String field) throws IOException {
+    return hasField(field) ? super.getFloatVectorValues(field) : null;
+  }
+
+  @Override
+  public Float16VectorValues getFloat16VectorValues(String field) throws IOException {
+    return hasField(field) ? super.getFloat16VectorValues(field) : null;
+  }
+
+  @Override
+  public ByteVectorValues getByteVectorValues(String field) throws IOException {
+    return hasField(field) ? super.getByteVectorValues(field) : null;
+  }
+
+  @Override
+  public void searchNearestVectors(
+      String field, float[] target, KnnCollector collector, AcceptDocs acceptDocs)
+      throws IOException {
+    if (hasField(field)) {
+      super.searchNearestVectors(field, target, collector, acceptDocs);
+    }
+  }
+
+  @Override
+  public void searchNearestVectors(
+      String field, short[] target, KnnCollector collector, AcceptDocs acceptDocs)
+      throws IOException {
+    if (hasField(field)) {
+      super.searchNearestVectors(field, target, collector, acceptDocs);
+    }
+  }
+
+  @Override
+  public void searchNearestVectors(
+      String field, byte[] target, KnnCollector collector, AcceptDocs acceptDocs)
+      throws IOException {
+    if (hasField(field)) {
+      super.searchNearestVectors(field, target, collector, acceptDocs);
+    }
   }
 
   @Override
